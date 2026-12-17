@@ -1,0 +1,16 @@
+{
+  "name": "NWM",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "server.js",
+  "module": "commonjs",
+  "esModuleInterop": true,
+  "scripts": {
+    "start": "node server.ts"
+  },
+  "dependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
+    "express": "^5.3.0"
+  }
+}

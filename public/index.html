@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <title>Porównanie drugiego i trzeciego poziomy Richardsona</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 600px; margin: 50px auto; text-align: center; }
+    .cards { display: flex; gap: 20px; justify-content: center; margin-top: 30px; }
+    a { display: block; padding: 20px; border: 2px solid #333; border-radius: 8px; text-decoration: none; color: #333; font-weight: bold; width: 200px; }
+    a:hover { background: #f0f0f0; }
+  </style>
+</head>
+<body>
+  <h1>System Zamówień w dwóch wersjach</h1>
+  <p>Oba frontendy korzystają z tej samej bazy danych SQLite. 
+      Wybierz, z którego poziomu Richardsona chcesz korzystać:</p>
+  <div class="cards">
+    <a href="/rest.html"> Zwyczajny REST<br><small style="font-weight:normal">Logika stanów zaszyta w kodzie (bez HATEOAS)</small></a>
+    <a href="/hateoas.html"> HATEOAS<br><small style="font-weight:normal">Klient sterowany przez API (HATEOAS)</small></a>
+  </div>
+</body>
+</html>

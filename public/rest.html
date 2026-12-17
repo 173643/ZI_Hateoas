@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <title>Klasyczny REST (bez HATEOAS) - Zamówienia</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 800px; margin: 30px auto; }
+    .order { border: 1px solid #ccc; padding: 15px; margin-bottom: 10px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; }
+    .badge { padding: 4px 8px; border-radius: 4px; font-size: 12px; font-weight: bold; background: #eee; }
+    button { margin-left: 5px; padding: 6px 12px; cursor: pointer; }
+    form { margin-bottom: 20px; padding: 15px; background: #f9f9f9; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <a href="/">Powrót</a>
+  <h1>Frontend nr 1: Zwyczajny REST (bez HATEOAS)</h1>
+  <p><small>Ten frontend ma zakodowaną na sztywno maszynę stanów 
+    oraz adresy URL.</small></p>
+
+  <form id="orderForm">
+    <input type="text" id="item" placeholder="Nazwa produktu" required>
+    <input type="number" id="amount" placeholder="Cena (zł)" required>
+    <button type="submit">Dodaj nowe zamówienie</button>
+  </form>
+
+  <div id="ordersList"></div>
+
+  <script>
+    // Jeden z adresów URL, za pomocą którego pobiera się listę wszystkich zamówień
+    const API_URL = '/api/rest/orders';
+
+    // Pobranie wszystkich zamówień przez fetch
+    async function fetchOrders() {
+      const res = await fetch(API_URL);
+      const orders = await res.json();
+      const list = document.getElementById('ordersList');
+      list.innerHTML = '';
+
+      orders.forEach(order => {
+        const div = document.createElement('div');
+        div.className = 'order';
+        div.innerHTML = `
+          <div>
+            <strong>Produkt ${order.id}: ${order.item}</strong> (${order.amount} zł)
+            <span class="badge">${order.status}</span>
+          </div>
+          <div>${renderHardcodedButtons(order)}</div>
+        `;
+        list.appendChild(div);
+      });
+    }
+
+    // ZAKODOWANA LOGIKA BIZNESOWA NA FRONTENDZIE
+    // Na podstawie odczytanego statusu wyrysowuje się konkretne przyciski
+    function renderHardcodedButtons(order) {
+      let buttons = '';
+      if (order.status === 'CREATED') {
+        buttons += `<button onclick="changeStatus(${order.id}, 'PAID')">Opłać zamówienie</button>`;
+        buttons += `<button onclick="changeStatus(${order.id}, 'CANCELLED')">Anuluj zamówienie</button>`;
+      } else if (order.status === 'PAID') {
+        buttons += `<button onclick="changeStatus(${order.id}, 'SHIPPED')">Wyślij paczkę</button>`;
+        buttons += `<button onclick="changeStatus(${order.id}, 'CANCELLED')">Anuluj i zwróć środki</button>`;
+      } else if (order.status === 'SHIPPED') {
+        buttons += `<button onclick="changeStatus(${order.id}, 'DELIVERED')">Potwierdź dostarczenie</button>`;
+      }
+      return buttons;
+    }
+
+    // Funkcja do zmiany statusu dla konkretnego zamówienia
+    async function changeStatus(id, newStatus) {
+      await fetch(`${API_URL}/${id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: newStatus })
+      });
+      fetchOrders();
+    }
+
+    // 
+    document.getElementById('orderForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const item = document.getElementById('item').value;
+      const amount = document.getElementById('amount').value;
+      await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ item, amount })
+      });
+      e.target.reset();
+      fetchOrders();
+    });
+
+    fetchOrders();
+  </script>
+</body>
+</html>
