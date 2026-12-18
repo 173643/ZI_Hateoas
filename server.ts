@@ -3,7 +3,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 // Definicja  możliwych typów przyjmowanych przez konkretne zamówienie
-type OrderStatus = 'CREATED' | 'PAID' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED';
+type OrderStatus = 'CREATED' | 'PAID' | 'SHIPPED' | 'DELIVERED' | 'RATED' | 'CANCELLED';
 // Definicja możliwych ról
 type UserRole = 'admin' | 'user';
 
@@ -71,7 +71,10 @@ const TRANSITIONS: Record<OrderStatus, Record<string, TransitionConfig>> = {
   SHIPPED: {
     deliver: { nextStatus: 'DELIVERED', label: 'Potwierdź dostarczenie', method: 'POST', roles: ['user', 'admin'] }
   },
-  DELIVERED: {},
+  DELIVERED: {
+    rated: { nextStatus: 'RATED', label: 'Oceń produkt', method: 'POST', roles: ['user'] }
+  },
+  RATED: {},
   CANCELLED: {}
 };
 

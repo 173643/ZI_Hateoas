@@ -69,6 +69,8 @@
         buttons += `<button onclick="changeStatus(${order.id}, 'CANCELLED')">Anuluj i zwróć środki</button>`;
       } else if (order.status === 'SHIPPED') {
         buttons += `<button onclick="changeStatus(${order.id}, 'DELIVERED')">Potwierdź dostarczenie</button>`;
+      } else if (order.status === 'DELIVERED') {
+        buttons += `<button onclick="changeStatus(${order.id}, 'RATED')">Oceń produkt</button>`;
       }
       return buttons;
     }
