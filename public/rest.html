@@ -29,10 +29,17 @@
     // Jeden z adresów URL, za pomocą którego pobiera się listę wszystkich zamówień
     const API_URL = '/api/rest/orders';
 
+    const params = new URLSearchParams(window.location.search);
+    const role = params.get('role') || 'user';
+
+
     // Pobranie wszystkich zamówień przez fetch
     async function fetchOrders() {
-      const res = await fetch(API_URL);
+      const res = await fetch(API_URL, {
+        headers: {'x-role': role}
+      });
       const orders = await res.json();
+      
       const list = document.getElementById('ordersList');
       list.innerHTML = '';
 
@@ -70,7 +77,10 @@
     async function changeStatus(id, newStatus) {
       await fetch(`${API_URL}/${id}/status`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 
+          'Content-Type': 'application/json',
+          'x-role': role
+         },
         body: JSON.stringify({ status: newStatus })
       });
       fetchOrders();
@@ -83,7 +93,10 @@
       const amount = document.getElementById('amount').value;
       await fetch(API_URL, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 
+          'Content-Type': 'application/json',
+          'x-role': role
+        },
         body: JSON.stringify({ item, amount })
       });
       e.target.reset();

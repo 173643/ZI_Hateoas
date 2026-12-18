@@ -32,11 +32,25 @@
     const ENTRY_POINT = '/api/hateoas/orders';
     let createAction = null;
 
+    // Pobieranie roli z adresu URL
+    const params = new URLSearchParams(window.location.search);
+    const role = params.get('role') || 'user';
+
+    // Modyfikacja funkcji fetch aby zawsze wysyłać na backend obecną rolę użytkownika z URL
+    async function apiFetch(endpoint, options = {}) {
+      const headers = {
+        ...options.headers,
+        'x-role': role // Przekazanie roli w nagłówku, którego oczekuje backend
+      };
+
+      return fetch(endpoint, { ...options, headers });
+    }
+
+    // Pobranie listy zamówień i realizacja interfejsu na podstawie logiki biznesowej z backendu
     async function fetchOrders() {
-      const res = await fetch(ENTRY_POINT);
+      const res = await apiFetch(ENTRY_POINT);
       const data = await res.json();
       
-      // Dynamiczne ustawienie akcji tworzenia z _links
       if (data._links && data._links.create) {
         createAction = data._links.create;
         document.getElementById('submitBtn').textContent = createAction.label;
@@ -73,11 +87,14 @@
       });
     }
 
+    // Realizacja funkcjonalności przycisków po wciśnięciu na podstawie linków z HATEOAS
     async function executeHateoasAction(href, method) {
-      await fetch(href, { method });
+      await apiFetch(href, { method });
       fetchOrders();
     }
 
+
+    // Utworzenie nowego zamówienia
     document.getElementById('orderForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!createAction) return;
@@ -85,7 +102,7 @@
       const item = document.getElementById('item').value;
       const amount = document.getElementById('amount').value;
       
-      await fetch(createAction.href, {
+      await apiFetch(createAction.href, {
         method: createAction.method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ item, amount })
