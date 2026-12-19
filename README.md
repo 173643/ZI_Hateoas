@@ -1,12 +1,12 @@
 # NWM.(Porównanie 2 i 3 poziomu modelu Richardsona)
 
-Prosty projekt porównujący podejście tworzenia aplikacji zawirającej technologie HATEOAS (poziom 3) ze standardowym tworzeniu aplikacji RestApi opartej wyłącznie na OpenApi (poziom 2).
+Prosty projekt porównujący podejście tworzenia aplikacji zawierającej technologie HATEOAS (poziom 3) ze standardowym tworzeniem aplikacji RestApi opartej wyłącznie na OpenApi bez HATEOAS (poziom 2).
 Pod jeden backend udostępniający wszystkie endpointy podpięto dwa widoki.
-Mają one jednakowy wygląd i działają w ten sam sposób, ale korzystają z różnych mechaznimów komunikacji z serwerem backendu.
+Mają one jednakowy wygląd i działają w ten sam sposób, ale korzystają z różnych mechanizmów komunikacji z serwerem backendu.
 
 
 ## Technologie
-* NodeJS, TypeScript, Express
+* NodeJS (v26.14.0 lub nowsza), TypeScript, Express
 * Baza danych: SQLite
 
 ## Instalacja i uruchomienie

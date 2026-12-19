@@ -32,6 +32,16 @@ interface HateoasLink {
   label?: string;
 }
 
+// Lista możliwych statusów dla walidacji
+const VALID_OPTION: OrderStatus[] = [
+  'CREATED',
+  'PAID',
+  'SHIPPED',
+  'DELIVERED',
+  'RATED',
+  'CANCELLED'
+];
+
 // Definicja aplikacji
 const app = express();
 app.use(express.json());
@@ -49,6 +59,50 @@ db.exec(`
     status TEXT NOT NULL
   )
 `);
+
+// #####################################
+// Walidacja
+// #####################################
+// Funkcja sprawdzajaca dane
+function validateCreateOrder(body: unknown): { error?: string; data?: { item: string; amount: number } } {
+  if (!body || typeof body !== 'object') {
+    return { error: 'Brak danych!' };
+  }
+
+  const { item, amount } = body as Record<string, unknown>;
+
+  if (typeof item !== 'string' || item.trim().length === 0) {
+    return { error: 'Pole "item" jest wymagane i musi być niepustym tekstem' };
+  }
+
+  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
+    return { error: 'Pole "amount" jest wymagane i musi być liczbą większą od 0' };
+  }
+
+  return {
+    data: {
+      item: item.trim(),
+      amount
+    }
+  };
+}
+// Sprawdzanie id
+function parseValidId(rawId: string | undefined): number | null {
+  const id = Number(rawId);
+  if (!Number.isInteger(id) || id <= 0) {
+    return null;
+  }
+  return id;
+}
+
+// Sprawdzanie statusu
+function isValidStatus(status: unknown): status is OrderStatus {
+  return typeof status === 'string' && VALID_OPTION.includes(status as OrderStatus);
+}
+
+// ##################
+// Logika biznesowa
+// ##################
 
 // Wyciąganie roli z nagłówka (domyślnie user)
 function getRole(req: Request): UserRole {
@@ -108,7 +162,12 @@ app.get('/api/rest/orders', (req: Request, res: Response) => {
 });
 
 app.post('/api/rest/orders', (req: Request, res: Response) => {
-  const { item, amount } = req.body as { item: string; amount: number };
+  const validation = validateCreateOrder(req.body);
+  if (validation.error || !validation.data) {
+    return res.status(400).json({ error: validation.error });
+  }
+
+  const { item, amount } = validation.data;
   const stmt = db.prepare('INSERT INTO orders (item, amount, status) VALUES (?, ?, ?)');
   const info = stmt.run(item, amount, 'CREATED');
 
@@ -121,17 +180,27 @@ app.post('/api/rest/orders', (req: Request, res: Response) => {
 });
 
 app.patch('/api/rest/orders/:id/status', (req: Request, res: Response) => {
-  const id = Number(req.params.id);
-  if (Number.isNaN(id)) return res.status(400).json({ error: 'Nieprawidłowe ID' });
+  const id = parseValidId(String(req.params.id));
+  if (id === null) {
+    return res.status(400).json({ error: 'Nieprawidłowe ID zamówienia' });
+  }
+
+  if (!req.body || typeof req.body !== 'object') {
+    return res.status(400).json({ error: 'Brak danych w treści żądania' });
+  }
+
+  const { status } = req.body as Record<string, unknown>;
+  if (!isValidStatus(status)) {
+    return res.status(400).json({ error: `Nieprawidłowy lub brakujący status. Dozwolone: ${VALID_OPTION.join(', ')}` });
+  }
 
   const role = getRole(req);
-  const { status } = req.body as { status: OrderStatus };
-
   const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(id) as unknown as Order | undefined;
-  if (!order) return res.status(404).json({ error: 'Nie znaleziono zamówienia' });
+  if (!order) {
+    return res.status(404).json({ error: 'Nie znaleziono zamówienia' });
+  }
 
   const transition = Object.values(TRANSITIONS[order.status] || {}).find(t => t.nextStatus === status);
-  
   if (!transition) {
     return res.status(400).json({ error: `Niedozwolona zmiana stanu z ${order.status} na ${status}` });
   }
@@ -164,8 +233,13 @@ app.get('/api/hateoas/orders', (req: Request, res: Response) => {
 });
 
 app.post('/api/hateoas/orders', (req: Request, res: Response) => {
+  const validation = validateCreateOrder(req.body);
+  if (validation.error || !validation.data) {
+    return res.status(400).json({ error: validation.error });
+  }
+
   const role = getRole(req);
-  const { item, amount } = req.body as { item: string; amount: number };
+  const { item, amount } = validation.data;
   const stmt = db.prepare('INSERT INTO orders (item, amount, status) VALUES (?, ?, ?)');
   const info = stmt.run(item, amount, 'CREATED');
 
@@ -181,14 +255,22 @@ app.post('/api/hateoas/orders', (req: Request, res: Response) => {
 
 
 app.post('/api/hateoas/orders/:id/:action', (req: Request, res: Response) => {
-  const id = Number(req.params.id);
-  const action = String(req.params.action);
+  const id = parseValidId(String(req.params.id));
+  if (id === null) {
+    return res.status(400).json({ error: 'Nieprawidłowe ID zamówienia' });
+  }
+
+  const rawAction = req.params.action;
+  const action = typeof rawAction === 'string' ? rawAction.trim() : undefined;
+  if (!action) {
+    return res.status(400).json({ error: 'Brak nazwy akcji' });
+  }
+
   const role = getRole(req);
-
-  if (Number.isNaN(id)) return res.status(400).json({ error: 'Nieprawidłowe ID' });
-
   const order = db.prepare('SELECT * FROM orders WHERE id = ?').get(id) as unknown as Order | undefined;
-  if (!order) return res.status(404).json({ error: 'Nie znaleziono zamówienia' });
+  if (!order) {
+    return res.status(404).json({ error: 'Nie znaleziono zamówienia' });
+  }
 
   const transition = (TRANSITIONS[order.status] || {})[action];
   if (!transition) {
@@ -201,10 +283,17 @@ app.post('/api/hateoas/orders/:id/:action', (req: Request, res: Response) => {
 
   db.prepare('UPDATE orders SET status = ? WHERE id = ?').run(transition.nextStatus, id);
   const updatedOrder: Order = { ...order, status: transition.nextStatus };
-
   res.json(attachHateoasLinks(updatedOrder, role));
 });
 
+
+// Globalna obsługa błędów składniowych JSON
+app.use((err: Error, req: Request, res: Response, next: express.NextFunction) => {
+  if (err instanceof SyntaxError && 'body' in err) {
+    return res.status(400).json({ error: 'Niepoprawny format JSON w treści żądania' });
+  }
+  next(err);
+});
 
 const PORT = 3000;
 app.listen(PORT, () => {

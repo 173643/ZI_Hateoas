@@ -10,6 +10,7 @@
     button { margin-left: 5px; padding: 6px 12px; cursor: pointer; background: #2b6cb0; color: white; border: none; border-radius: 4px; }
     button:hover { background: #2c5282; }
     form { margin-bottom: 20px; padding: 15px; background: #ebf8ff; border-radius: 6px; }
+    .error-box { display: none; padding: 12px 15px; margin-bottom: 20px; background: #fed7d7; color: #9b2c2c; border: 1px solid #feb2b2; border-radius: 6px; font-weight: 500; }
   </style>
 </head>
 <body>
@@ -18,6 +19,8 @@
   <p><small>Ten konkretny frontend nie zna stanów zamówienia. 
             Renderuje przyciski dynamicznie na podstawie obiektu
             <code>_links</code> z API.</small></p>
+
+  <div id="errorBox" class="error-box"></div>
 
   <form id="orderForm">
     <input type="text" id="item" placeholder="Nazwa produktu" required>
@@ -36,6 +39,20 @@
     const params = new URLSearchParams(window.location.search);
     const role = params.get('role') || 'user';
 
+    // Funkcja pomocnicza do obsługi komunikatów o błędach
+    function showError(message) {
+      const errorBox = document.getElementById('errorBox');
+      errorBox.textContent = message;
+      errorBox.style.display = 'block';
+    }
+
+    // Wyczyszczenie komunikatu o błędzie
+    function clearError() {
+      const errorBox = document.getElementById('errorBox');
+      errorBox.textContent = '';
+      errorBox.style.display = 'none';
+    }
+
     // Modyfikacja funkcji fetch aby zawsze wysyłać na backend obecną rolę użytkownika z URL
     async function apiFetch(endpoint, options = {}) {
       const headers = {
@@ -43,54 +60,83 @@
         'x-role': role // Przekazanie roli w nagłówku, którego oczekuje backend
       };
 
-      return fetch(endpoint, { ...options, headers });
+      const response = await fetch(endpoint, { ...options, headers });
+
+      if (!response.ok) {
+        let errorMessage = `Błąd HTTP ${response.status}: ${response.statusText || 'Nieznany błąd'}`;
+        try {
+          // Próba odczytania szczegółowego komunikatu
+          const errorData = await response.json();
+          if (errorData.message || errorData.error) {
+            errorMessage = `Błąd (${response.status}): ${errorData.message || errorData.error}`;
+          }
+        } catch {}
+
+        throw new Error(errorMessage);
+      }
+
+      return response;
     }
 
     // Pobranie listy zamówień i realizacja interfejsu na podstawie logiki biznesowej z backendu
     async function fetchOrders() {
-      const res = await apiFetch(ENTRY_POINT);
-      const data = await res.json();
-      
-      if (data._links && data._links.create) {
-        createAction = data._links.create;
-        document.getElementById('submitBtn').textContent = createAction.label;
-      }
+      clearError();
 
-      const list = document.getElementById('ordersList');
-      list.innerHTML = '';
+      try {
+        const res = await apiFetch(ENTRY_POINT);
+        const data = await res.json();
 
-      data.orders.forEach(order => {
-        const div = document.createElement('div');
-        div.className = 'order';
-        
-        const actionsContainer = document.createElement('div');
-        
-        // ZERO LOGIKI BIZNESOWEJ - renderujemy wszystko, co serwer 
-        // przysłał w _links (poza 'self' bo to bez sensu)
-        for (const [rel, link] of Object.entries(order._links)) {
-          if (rel === 'self') continue;
-          
-          const btn = document.createElement('button');
-          btn.textContent = link.label;
-          btn.onclick = () => executeHateoasAction(link.href, link.method);
-          actionsContainer.appendChild(btn);
+        if (data._links && data._links.create) {
+            createAction = data._links.create;
+            document.getElementById('submitBtn').textContent = createAction.label;
+        } else {
+            document.getElementById('submitBtn').textContent = 'Brak uprawnień';
+            document.getElementById('submitBtn').disabled = true;
         }
 
-        div.innerHTML = `
-          <div>
-            <strong>Produkt ${order.id}: ${order.item}</strong> (${order.amount} zł)
-            <span class="badge">${order.status}</span>
-          </div>
-        `;
-        div.appendChild(actionsContainer);
-        list.appendChild(div);
-      });
+        const list = document.getElementById('ordersList');
+        list.innerHTML = '';
+
+        data.orders.forEach(order => {
+            const div = document.createElement('div');
+            div.className = 'order';
+
+            const actionsContainer = document.createElement('div');
+
+            // ZERO LOGIKI BIZNESOWEJ - renderujemy wszystko, co serwer
+            // przysłał w _links (poza 'self' bo to bez sensu)
+            for (const [rel, link] of Object.entries(order._links)) {
+                if (rel === 'self') continue;
+
+                const btn = document.createElement('button');
+                btn.textContent = link.label;
+                btn.onclick = () => executeHateoasAction(link.href, link.method);
+                actionsContainer.appendChild(btn);
+            }
+
+            div.innerHTML = `
+                <div>
+                    <strong>Produkt ${order.id}: ${order.item}</strong> (${order.amount} zł)
+                    <span class="badge">${order.status}</span>
+                </div>
+            `;
+            div.appendChild(actionsContainer);
+            list.appendChild(div);
+        });
+      } catch (err) {
+        showError(`Nie udało się pobrać zamówień. ${err.message}`);
+      }
     }
 
     // Realizacja funkcjonalności przycisków po wciśnięciu na podstawie linków z HATEOAS
     async function executeHateoasAction(href, method) {
-      await apiFetch(href, { method });
-      fetchOrders();
+      clearError();
+      try {
+          await apiFetch(href, { method });
+          await fetchOrders();
+      } catch (err) {
+          showError(`Nie udało się wykonać akcji. ${err.message}`);
+      }
     }
 
 
@@ -99,16 +145,23 @@
       e.preventDefault();
       if (!createAction) return;
 
+      clearError();
       const item = document.getElementById('item').value;
-      const amount = document.getElementById('amount').value;
+      const amount = Number(document.getElementById('amount').value);
       
-      await apiFetch(createAction.href, {
-        method: createAction.method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ item, amount })
-      });
-      e.target.reset();
-      fetchOrders();
+      try {
+          await apiFetch(createAction.href, {
+              method: createAction.method,
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ item, amount })
+          });
+
+          e.target.reset();
+          await fetchOrders();
+      } catch (err) {
+          showError(`Nie udało się utworzyć zamówienia. ${err.message}`);
+      }
+
     });
 
     fetchOrders();
